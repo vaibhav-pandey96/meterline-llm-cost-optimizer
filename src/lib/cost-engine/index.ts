@@ -8,6 +8,8 @@ export type { BatchingBreakdown } from "./batching";
 
 export { calculateRoutingCost } from "./routing";
 export type { RoutingBreakdown } from "./routing";
+export { getModelRecommendations } from "./recommendations";
+export type { ModelRecommendation } from "./recommendations";
 
 export {
   calculateCommittedCapacityDiscount,
