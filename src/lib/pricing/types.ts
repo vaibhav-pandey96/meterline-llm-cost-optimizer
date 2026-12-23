@@ -1,4 +1,3 @@
-
 export type Provider =
   | "openai"
   | "anthropic"
@@ -15,7 +14,10 @@ export type WorkloadTask =
   | "rag"
   | "agentic";
 
-export type ModelTier = "frontier" | "balanced" | "economy";
+export type ModelTier =
+  | "frontier"
+  | "balanced"
+  | "economy";
 
 export interface TokenRates {
   inputPerMillion: number;
@@ -26,6 +28,9 @@ export interface CachePricing {
   readInputPerMillion: number;
   writeInputPerMillion?: number;
   writeTtlMinutes?: number;
+
+  minPrefixTokens?: number;
+  storagePerMillionTokensPerHour?: number;
 }
 
 export interface BatchPricing {
@@ -35,10 +40,24 @@ export interface BatchPricing {
   completionWindowHours?: number;
 }
 
+export interface TaskQuality {
+  tier: ModelTier;
+  reason: string;
+  sourceUrl: string;
+}
+
+export interface PricingConditions {
+  maxInputTokensAtListedRate?: number;
+  timeOfDay?: "peak" | "off-peak" | "all-day";
+  validThrough?: string;
+  description?: string;
+}
+
 export interface ModelPricing {
   id: string;
   name: string;
   provider: Provider;
+
   tier: ModelTier;
 
   rates: TokenRates;
@@ -46,6 +65,15 @@ export interface ModelPricing {
   batch: BatchPricing;
 
   supportedTasks: WorkloadTask[];
+
+  taskQuality?: Partial<
+    Record<WorkloadTask, TaskQuality>
+  >;
+
+  contextWindow?: number;
+  maxOutputTokens?: number;
+
+  pricingConditions?: PricingConditions;
 
   sourceUrl: string;
   lastVerified: string;

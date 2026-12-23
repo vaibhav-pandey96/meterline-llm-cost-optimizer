@@ -1,4 +1,3 @@
-
 export { MODEL_CATALOGUE } from "./catalogue";
 
 export type {
@@ -8,5 +7,7 @@ export type {
   TokenRates,
   CachePricing,
   BatchPricing,
+  TaskQuality,
+  PricingConditions,
   ModelPricing,
 } from "./types";
