@@ -74,6 +74,7 @@ export interface OptimizationContribution {
 export interface OptimizationResult {
   baselineCost: number;
   costAfterModelSelection: number;
+  costAfterRouting: number;
   costAfterCaching: number;
   costAfterBatching: number;
   costAfterDiscount: number;

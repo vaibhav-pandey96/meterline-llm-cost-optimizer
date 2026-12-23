@@ -23,3 +23,5 @@ export type {
 } from "./types";
 
 export type { DiscountBreakdown } from "./discount";
+
+export { calculateOptimizedCost } from "./optimization";
