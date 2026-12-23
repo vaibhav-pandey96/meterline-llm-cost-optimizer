@@ -61,6 +61,7 @@ export interface OptimizationConfig {
   enableBatching: boolean;
   cacheWriteTokensPerMonth: Record<string, number>;
   committedCapacityEligibleShare: number;
+  cacheDisabledModelIds?: string[];
 }
 
 export interface OptimizationContribution {

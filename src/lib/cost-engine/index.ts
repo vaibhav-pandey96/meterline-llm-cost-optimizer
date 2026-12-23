@@ -27,3 +27,7 @@ export type {
 export type { DiscountBreakdown } from "./discount";
 
 export { calculateOptimizedCost } from "./optimization";
+
+export { createOptimizationPlan } from "./planner";
+
+export type { OptimizationPlan } from "./planner";

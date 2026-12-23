@@ -1,4 +1,5 @@
 import type { ModelPricing, BatchPricing } from "./types";
+import { MODEL_QUALITY } from "./quality";
 
 const LAST_VERIFIED = "2026-12-23";
 
@@ -24,7 +25,7 @@ const STANDARD_BATCH: BatchPricing = {
   completionWindowHours: 24,
 };
 
-export const MODEL_CATALOGUE: ModelPricing[] = [
+const BASE_MODEL_CATALOGUE: ModelPricing[] = [
   // =========================
   // OpenAI
   // =========================
@@ -669,3 +670,9 @@ export const MODEL_CATALOGUE: ModelPricing[] = [
   },
 
 ];
+
+export const MODEL_CATALOGUE: ModelPricing[] =
+  BASE_MODEL_CATALOGUE.map((model) => ({
+    ...model,
+    taskQuality: MODEL_QUALITY[model.id] ?? {},
+  }));

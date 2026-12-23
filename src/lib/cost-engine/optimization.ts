@@ -1,4 +1,5 @@
 import type { ModelPricing } from "@/lib/pricing";
+
 import type {
   Workload,
   OptimizationConfig,
@@ -6,11 +7,27 @@ import type {
 } from "./types";
 
 const TOKENS_PER_MILLION = 1_000_000;
+const COMMITTED_CAPACITY_DISCOUNT = 0.2;
 
 interface ModelCostResult {
   baselineCost: number;
   cachingSavings: number;
   batchingSavings: number;
+}
+
+function validateShare(
+  value: number,
+  fieldName: string,
+): void {
+  if (
+    !Number.isFinite(value) ||
+    value < 0 ||
+    value > 1
+  ) {
+    throw new Error(
+      `${fieldName} must be between 0 and 1`,
+    );
+  }
 }
 
 function calculateModelCost(
@@ -19,10 +36,14 @@ function calculateModelCost(
   trafficShare: number,
   config: OptimizationConfig,
 ): ModelCostResult {
-  const requests = workload.monthlyRequests * trafficShare;
+  const requests =
+    workload.monthlyRequests * trafficShare;
 
-  const inputTokens = requests * workload.avgInputTokens;
-  const outputTokens = requests * workload.avgOutputTokens;
+  const inputTokens =
+    requests * workload.avgInputTokens;
+
+  const outputTokens =
+    requests * workload.avgOutputTokens;
 
   const baselineInputCost =
     (inputTokens / TOKENS_PER_MILLION) *
@@ -32,76 +53,86 @@ function calculateModelCost(
     (outputTokens / TOKENS_PER_MILLION) *
     model.rates.outputPerMillion;
 
-  const baselineCost = baselineInputCost + baselineOutputCost;
+  const baselineCost =
+    baselineInputCost + baselineOutputCost;
 
-  const batchShare = config.enableBatching
-    ? workload.batchEligibleShare
-    : 0;
+  // Batch processing is allowed only when supported
+  // and completed within the allowed 24-hour window.
+  const batchShare =
+    config.enableBatching &&
+    model.batch.supported &&
+    (model.batch.completionWindowHours ?? 24) <= 24
+      ? workload.batchEligibleShare
+      : 0;
 
   const standardShare = 1 - batchShare;
 
-  const standardInputTokens = inputTokens * standardShare;
-  const standardOutputTokens = outputTokens * standardShare;
+  const standardInputTokens =
+    inputTokens * standardShare;
 
-  const batchInputTokens = inputTokens * batchShare;
-  const batchOutputTokens = outputTokens * batchShare;
+  const batchInputTokens =
+    inputTokens * batchShare;
 
-  // Caching applies only to non-batch traffic in v1.
+  const batchOutputTokens =
+    outputTokens * batchShare;
+
+  // Caching applies only to non-batch traffic.
   let cachingSavings = 0;
 
-  if (config.enableCaching && workload.repeatedInputShare > 0) {
-    if (!model.cache) {
-      // No cache support: retain standard input pricing.
-      cachingSavings = 0;
-    } else {
-      const cacheableTokens =
-        standardInputTokens * workload.repeatedInputShare;
+  if (
+    config.enableCaching &&
+    workload.repeatedInputShare > 0 &&
+    model.cache &&
+    !config.cacheDisabledModelIds?.includes(model.id) &&
+    model.cache.storagePerMillionTokensPerHour === undefined &&
+    workload.avgInputTokens * workload.repeatedInputShare >=
+      (model.cache.minPrefixTokens ?? 0)
+  ) {
+    const cacheableTokens =
+      standardInputTokens *
+      workload.repeatedInputShare;
 
-      const cacheWriteTokens =
-        config.cacheWriteTokensPerMonth[model.id] ?? 0;
+    const cacheWriteTokens =
+      config.cacheWriteTokensPerMonth[model.id] ?? 0;
 
-      if (
-        !Number.isFinite(cacheWriteTokens) ||
-        cacheWriteTokens < 0 ||
-        cacheWriteTokens > cacheableTokens
-      ) {
-        throw new Error(
-          `Invalid cache write volume for ${model.name}`,
-        );
-      }
-
-      const cacheReadTokens = cacheableTokens - cacheWriteTokens;
-
-      const standardCostForCacheableTokens =
-        (cacheableTokens / TOKENS_PER_MILLION) *
-        model.rates.inputPerMillion;
-
-      const cacheReadCost =
-        (cacheReadTokens / TOKENS_PER_MILLION) *
-        model.cache.readInputPerMillion;
-
-      const cacheWriteCost =
-        (cacheWriteTokens / TOKENS_PER_MILLION) *
-        (model.cache.writeInputPerMillion ??
-          model.rates.inputPerMillion);
-
-      cachingSavings =
-        standardCostForCacheableTokens -
-        cacheReadCost -
-        cacheWriteCost;
-    }
-  }
-
-  // Batch processing applies only to eligible requests.
-  let batchingSavings = 0;
-
-  if (batchShare > 0) {
-    if (!model.batch.supported) {
+    if (
+      !Number.isFinite(cacheWriteTokens) ||
+      cacheWriteTokens < 0 ||
+      cacheWriteTokens > cacheableTokens
+    ) {
       throw new Error(
-        `Batch processing is not supported for ${model.name}`,
+        `Invalid cache write volume for ${model.name}`,
       );
     }
 
+    const cacheReadTokens =
+      cacheableTokens - cacheWriteTokens;
+
+    const standardCostForCacheableTokens =
+      (cacheableTokens / TOKENS_PER_MILLION) *
+      model.rates.inputPerMillion;
+
+    const cacheReadCost =
+      (cacheReadTokens / TOKENS_PER_MILLION) *
+      model.cache.readInputPerMillion;
+
+    const cacheWriteCost =
+      (cacheWriteTokens / TOKENS_PER_MILLION) *
+      (
+        model.cache.writeInputPerMillion ??
+        model.rates.inputPerMillion
+      );
+
+    cachingSavings =
+      standardCostForCacheableTokens -
+      cacheReadCost -
+      cacheWriteCost;
+  }
+
+  // Batch processing applies only to eligible traffic.
+  let batchingSavings = 0;
+
+  if (batchShare > 0) {
     const batchInputMultiplier =
       model.batch.inputMultiplier ?? 1;
 
@@ -109,10 +140,16 @@ function calculateModelCost(
       model.batch.outputMultiplier ?? 1;
 
     if (
+      !Number.isFinite(batchInputMultiplier) ||
+      !Number.isFinite(batchOutputMultiplier) ||
       batchInputMultiplier < 0 ||
-      batchOutputMultiplier < 0
+      batchOutputMultiplier < 0 ||
+      batchInputMultiplier > 1 ||
+      batchOutputMultiplier > 1
     ) {
-      throw new Error("Batch multipliers cannot be negative");
+      throw new Error(
+        "Batch multipliers must be between 0 and 1",
+      );
     }
 
     const batchStandardCost =
@@ -129,7 +166,8 @@ function calculateModelCost(
         model.rates.outputPerMillion *
         batchOutputMultiplier;
 
-    batchingSavings = batchStandardCost - batchOptimizedCost;
+    batchingSavings =
+      batchStandardCost - batchOptimizedCost;
   }
 
   return {
@@ -145,32 +183,74 @@ export function calculateOptimizedCost(
   modelCatalogue: ModelPricing[],
   config: OptimizationConfig,
 ): OptimizationResult {
+  // Validate workload percentages.
+  validateShare(
+    workload.repeatedInputShare,
+    "Repeated input share",
+  );
+
+  validateShare(
+    workload.batchEligibleShare,
+    "Batch eligible share",
+  );
+
+  validateShare(
+    config.committedCapacityEligibleShare,
+    "Committed capacity eligible share",
+  );
+
+  // Validate request volume.
   if (
     !Number.isFinite(workload.monthlyRequests) ||
     workload.monthlyRequests < 0
   ) {
-    throw new Error("Monthly requests must be non-negative");
+    throw new Error(
+      "Monthly requests must be non-negative",
+    );
   }
 
+  // Validate token counts.
   if (
     !Number.isFinite(workload.avgInputTokens) ||
     workload.avgInputTokens < 0 ||
     !Number.isFinite(workload.avgOutputTokens) ||
     workload.avgOutputTokens < 0
   ) {
-    throw new Error("Average token counts must be non-negative");
+    throw new Error(
+      "Average token counts must be non-negative",
+    );
   }
 
+  // Validate the original model.
   if (originalModel.id !== workload.modelId) {
-    throw new Error("Original model does not match workload modelId");
+    throw new Error(
+      "Original model does not match workload modelId",
+    );
   }
 
+  // Validate model allocations.
   if (config.allocations.length === 0) {
-    throw new Error("At least one model allocation is required");
+    throw new Error(
+      "At least one model allocation is required",
+    );
+  }
+
+  const allocatedModelIds = config.allocations.map(
+    (allocation) => allocation.modelId,
+  );
+
+  if (
+    new Set(allocatedModelIds).size !==
+    allocatedModelIds.length
+  ) {
+    throw new Error(
+      "Duplicate model allocations are not allowed",
+    );
   }
 
   const totalTrafficShare = config.allocations.reduce(
-    (total, allocation) => total + allocation.trafficShare,
+    (total, allocation) =>
+      total + allocation.trafficShare,
     0,
   );
 
@@ -183,41 +263,58 @@ export function calculateOptimizedCost(
     ) ||
     Math.abs(totalTrafficShare - 1) > 0.000001
   ) {
-    throw new Error("Model allocation shares must total 1");
+    throw new Error(
+      "Model allocation shares must total 1",
+    );
   }
 
-  const selectedModels = config.allocations.map((allocation) => {
-    const model = modelCatalogue.find(
-      (item) => item.id === allocation.modelId,
-    );
-
-    if (!model || !model.active) {
-      throw new Error(`Active model not found: ${allocation.modelId}`);
-    }
-
-    if (!model.supportedTasks.includes(workload.taskType)) {
-      throw new Error(
-        `${model.name} does not support ${workload.taskType}`,
+  // Resolve allocated models from the catalogue.
+  const selectedModels = config.allocations.map(
+    (allocation) => {
+      const model = modelCatalogue.find(
+        (item) => item.id === allocation.modelId,
       );
-    }
 
-    return { model, allocation };
-  });
+      if (!model || !model.active) {
+        throw new Error(
+          `Active model not found: ${allocation.modelId}`,
+        );
+      }
 
-  // The first allocation is the primary selected model.
+      if (!model.supportedTasks.includes(workload.taskType)) {
+        throw new Error(
+          `${model.name} does not support ${workload.taskType}`,
+        );
+      }
+
+      return {
+        model,
+        allocation,
+      };
+    },
+  );
+
+  // The first allocation represents the primary model.
   const primaryModel = selectedModels[0].model;
 
-  // Frontier workloads must not be routed to lower tiers.
+  // Preserve frontier quality requirements.
+  // Prefer task-specific quality over general model tier.
   if (
     workload.qualityRequirement === "frontier" &&
-    selectedModels.some(({ model }) => model.tier !== "frontier")
+    selectedModels.some(({ model }) => {
+      const qualityTier =
+        model.taskQuality?.[workload.taskType]?.tier ??
+        model.tier;
+
+      return qualityTier !== "frontier";
+    })
   ) {
     throw new Error(
       "Frontier quality requirement only permits frontier models",
     );
   }
 
-  // Stage 1: original workload cost.
+  // Stage 1: Original workload cost.
   const baselineCost = calculateModelCost(
     workload,
     originalModel,
@@ -229,7 +326,7 @@ export function calculateOptimizedCost(
     },
   ).baselineCost;
 
-  // Stage 2: primary model selection.
+  // Stage 2: Primary model selection.
   const costAfterModelSelection = calculateModelCost(
     workload,
     primaryModel,
@@ -241,7 +338,7 @@ export function calculateOptimizedCost(
     },
   ).baselineCost;
 
-  // Stage 3: traffic routing.
+  // Stage 3: Traffic routing.
   let routedBaselineCost = 0;
   let cachingSavings = 0;
   let batchingSavings = 0;
@@ -261,46 +358,38 @@ export function calculateOptimizedCost(
 
   const costAfterRouting = routedBaselineCost;
 
-  // Stage 4: caching.
+  // Stage 4: Prompt caching.
   const costAfterCaching = Math.max(
     0,
     costAfterRouting - cachingSavings,
   );
 
-  // Stage 5: batching.
+  // Stage 5: Batch processing.
   const costAfterBatching = Math.max(
     0,
     costAfterCaching - batchingSavings,
   );
 
-  // Stage 6: committed-capacity discount.
-  const eligibleShare = config.committedCapacityEligibleShare;
-
-  if (
-    !Number.isFinite(eligibleShare) ||
-    eligibleShare < 0 ||
-    eligibleShare > 1
-  ) {
-    throw new Error(
-      "Committed capacity eligible share must be between 0 and 1",
-    );
-  }
-
+  // Stage 6: Committed-capacity discount.
   const committedCapacitySavings =
-    costAfterBatching * eligibleShare * 0.2;
+    costAfterBatching *
+    config.committedCapacityEligibleShare *
+    COMMITTED_CAPACITY_DISCOUNT;
 
   const costAfterDiscount =
     costAfterBatching - committedCapacitySavings;
 
   const optimizedCost = costAfterDiscount;
 
+  // Calculate contribution of each optimization.
   const modelDowngradeSavings =
     baselineCost - costAfterModelSelection;
 
   const routingSavings =
     costAfterModelSelection - costAfterRouting;
 
-  const monthlySavings = baselineCost - optimizedCost;
+  const monthlySavings =
+    baselineCost - optimizedCost;
 
   return {
     baselineCost,
@@ -312,6 +401,7 @@ export function calculateOptimizedCost(
     optimizedCost,
     monthlySavings,
     annualSavings: monthlySavings * 12,
+
     savingsPercentage:
       baselineCost > 0
         ? (monthlySavings / baselineCost) * 100

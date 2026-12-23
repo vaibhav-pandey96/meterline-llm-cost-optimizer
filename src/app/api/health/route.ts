@@ -5,34 +5,31 @@ export async function GET() {
   try {
     const supabase = createSupabaseServerClient();
 
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from("reports")
       .select("id")
       .limit(1);
 
     if (error) {
-      console.error("SUPABASE QUERY ERROR:", error);
       throw error;
     }
 
-    return NextResponse.json({
-      status: "healthy",
-      database: "connected",
-      recordsFound: data.length,
-    });
+    return NextResponse.json(
+      {
+        status: "healthy",
+        database: "connected",
+      },
+      { status: 200 },
+    );
   } catch (error) {
-    console.error("DATABASE CONNECTION ERROR:", error);
+    console.error("Database health check failed:", error);
 
     return NextResponse.json(
       {
         status: "error",
         database: "unavailable",
-        message:
-          error instanceof Error
-            ? error.message
-            : "Unknown database error",
       },
-      { status: 500 }
+      { status: 503 },
     );
   }
 }
