@@ -31,3 +31,7 @@ export { calculateOptimizedCost } from "./optimization";
 export { createOptimizationPlan } from "./planner";
 
 export type { OptimizationPlan } from "./planner";
+
+export { calculateWorkloadReport } from "./report";
+
+export type { WorkloadReport } from "./report";
