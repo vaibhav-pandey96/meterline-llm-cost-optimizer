@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MODEL_CATALOGUE } from "@/lib/pricing";
+import { MODEL_CATALOGUE } from "../pricing";
 
 export const taskTypeSchema = z.enum([
   "chat",
