@@ -17,7 +17,7 @@ export function ConversionCTA({
 
         <p className="text-muted-foreground">
           Your workload has significant optimization potential.
-          Meterline's committed-capacity pricing and model
+          Meterline&apos;s committed-capacity pricing and model
           routing could help your team capture these savings.
         </p>
 
