@@ -16,6 +16,13 @@ import { calculateOptimizedCost } from "./optimization";
 
 const ROUTING_SHARE = 0.3;
 const MINUTES_PER_MONTH = 30 * 24 * 60;
+const ASSUMED_CACHE_HIT_SHARE = 0.5;
+
+export interface RoutingAlternative {
+  modelId: string;
+  allocations: ModelAllocation[];
+  result: OptimizationResult;
+}
 
 export interface OptimizationPlan {
   strategy: "retain" | "replace" | "route";
@@ -23,7 +30,15 @@ export interface OptimizationPlan {
   config: OptimizationConfig;
   result: OptimizationResult;
   assumptions: string[];
+
+  routingAlternative: RoutingAlternative | null;
+  meterlineResult: OptimizationResult;
 }
+
+type CandidatePlan = Omit<
+  OptimizationPlan,
+  "routingAlternative" | "meterlineResult"
+>;
 
 export function createOptimizationPlan(
   workload: Workload,
@@ -47,6 +62,18 @@ export function createOptimizationPlan(
     asOf,
   );
 
+  // Routing candidates must be smaller economy-tier models
+  // that also satisfy the workload's quality requirements.
+  const routingRecommendations = getModelRecommendations(
+    workload,
+    catalogue.filter(
+      (model) =>
+        model.id === originalModel.id ||
+        model.tier === "economy",
+    ),
+    asOf,
+  );
+
   const scenarios: {
     strategy: OptimizationPlan["strategy"];
     allocations: ModelAllocation[];
@@ -62,8 +89,8 @@ export function createOptimizationPlan(
     },
   ];
 
+  // Scenario 1: Replace the current model completely.
   for (const recommendation of recommendations) {
-    // Scenario 1: Replace the current model completely.
     scenarios.push({
       strategy: "replace",
       allocations: [
@@ -73,24 +100,57 @@ export function createOptimizationPlan(
         },
       ],
     });
-
-    // Scenario 2: Route easier requests to a cheaper model.
-    scenarios.push({
-      strategy: "route",
-      allocations: [
-        {
-          modelId: originalModel.id,
-          trafficShare: 1 - ROUTING_SHARE,
-        },
-        {
-          modelId: recommendation.modelId,
-          trafficShare: ROUTING_SHARE,
-        },
-      ],
-    });
   }
 
-  let bestPlan: OptimizationPlan | undefined;
+  let routingAlternative: RoutingAlternative | null = null;
+
+  // Scenario 2: Route simple requests to an economy model.
+  for (const recommendation of routingRecommendations) {
+    const allocations: ModelAllocation[] = [
+      {
+        modelId: originalModel.id,
+        trafficShare: 1 - ROUTING_SHARE,
+      },
+      {
+        modelId: recommendation.modelId,
+        trafficShare: ROUTING_SHARE,
+      },
+    ];
+
+    scenarios.push({
+      strategy: "route",
+      allocations,
+    });
+
+    // Calculate standalone routing savings without
+    // including caching, batching or committed capacity.
+    const routingResult = calculateOptimizedCost(
+      workload,
+      originalModel,
+      catalogue,
+      {
+        allocations,
+        enableCaching: false,
+        enableBatching: false,
+        cacheWriteTokensPerMonth: {},
+        committedCapacityEligibleShare: 0,
+      },
+    );
+
+    if (
+      !routingAlternative ||
+      routingResult.optimizedCost <
+        routingAlternative.result.optimizedCost
+    ) {
+      routingAlternative = {
+        modelId: recommendation.modelId,
+        allocations,
+        result: routingResult,
+      };
+    }
+  }
+
+  let bestPlan: CandidatePlan | undefined;
 
   for (const scenario of scenarios) {
     for (const enableBatching of [false, true]) {
@@ -117,8 +177,6 @@ export function createOptimizationPlan(
             if (
               !model ||
               !cache ||
-              !cache.writeTtlMinutes ||
-              cache.writeTtlMinutes <= 0 ||
               prefixTokens <= 0 ||
               prefixTokens < (cache.minPrefixTokens ?? 0) ||
               cache.storagePerMillionTokensPerHour !== undefined
@@ -137,24 +195,62 @@ export function createOptimizationPlan(
                 ? workload.batchEligibleShare
                 : 0;
 
-            const regularRequests =
+            const inputTokens =
               workload.monthlyRequests *
               allocation.trafficShare *
-              (1 - batchShare);
+              workload.avgInputTokens;
 
             const cacheableTokens =
-              regularRequests * prefixTokens;
+              inputTokens *
+              (1 - batchShare) *
+              workload.repeatedInputShare;
 
-            const refreshCount = Math.ceil(
-              MINUTES_PER_MONTH /
-              cache.writeTtlMinutes,
-            );
+            if (cacheableTokens <= 0) {
+              cacheDisabledModelIds.push(model.id);
+              continue;
+            }
 
-            cacheWriteTokensPerMonth[model.id] =
-              Math.min(
-                cacheableTokens,
-                refreshCount * prefixTokens,
+            // Models with a documented cache TTL.
+            if (
+              cache.writeTtlMinutes !== undefined &&
+              Number.isFinite(cache.writeTtlMinutes) &&
+              cache.writeTtlMinutes > 0
+            ) {
+              const refreshCount = Math.ceil(
+                MINUTES_PER_MONTH /
+                  cache.writeTtlMinutes,
               );
+
+              cacheWriteTokensPerMonth[model.id] =
+                Math.min(
+                  cacheableTokens,
+                  refreshCount * prefixTokens,
+                );
+
+              continue;
+            }
+
+            // Automatic or implicit caching without a
+            // documented TTL or separate write charge.
+            const supportsEstimatedAutomaticCaching =
+              cache.writeInputPerMillion === undefined &&
+              (
+                model.provider === "deepseek" ||
+                model.provider === "mistral" ||
+                model.provider === "google"
+              );
+
+            if (supportsEstimatedAutomaticCaching) {
+              // Non-hit tokens are charged at the normal
+              // input price by the existing cost engine.
+              cacheWriteTokensPerMonth[model.id] =
+                cacheableTokens *
+                (1 - ASSUMED_CACHE_HIT_SHARE);
+
+              continue;
+            }
+
+            cacheDisabledModelIds.push(model.id);
           }
         }
 
@@ -177,18 +273,31 @@ export function createOptimizationPlan(
         const assumptions: string[] = [
           "Model recommendations are based on task-specific quality tiers.",
           "Actual model quality should be validated against production workloads.",
-          "Caching and batching apply to separate portions of traffic.",
+          "Model selection and routing are applied before caching and batching.",
+          "Caching and batching apply to separate portions of traffic to avoid double-counting.",
         ];
 
-        if (scenario.strategy === "route") {
+        if (routingAlternative) {
           assumptions.push(
-            "Assumes 30% of requests are simple enough for a cheaper model, while 70% remain on the current model.",
+            "The routing alternative assumes 30% of requests are simple enough for an eligible economy model, while 70% remain on the current model. This is an illustrative starting split, not a measured traffic distribution.",
           );
         }
 
         if (enableCaching) {
           assumptions.push(
-            "Cache costs assume one reusable prefix per model and periodic refreshes over a 30-day month.",
+            "TTL-based caching assumes one reusable prefix per model and periodic refreshes over a 30-day month.",
+          );
+
+          assumptions.push(
+            "Applicable automatic caching without a documented TTL assumes a 50% hit rate on eligible repeated input tokens.",
+          );
+
+          assumptions.push(
+            "Actual cache hit rates depend on request patterns, prompt consistency and provider behaviour.",
+          );
+
+          assumptions.push(
+            "Storage-priced caches are excluded because cache storage duration is not collected.",
           );
         }
 
@@ -225,5 +334,25 @@ export function createOptimizationPlan(
     throw new Error("Unable to create optimization plan");
   }
 
-  return bestPlan;
+  // Calculate Meterline's additional discount separately
+  // under the assumption that all remaining spend qualifies.
+  const meterlineResult = calculateOptimizedCost(
+    workload,
+    originalModel,
+    catalogue,
+    {
+      ...bestPlan.config,
+      committedCapacityEligibleShare: 1,
+    },
+  );
+
+  return {
+    ...bestPlan,
+    routingAlternative,
+    meterlineResult,
+    assumptions: [
+      ...bestPlan.assumptions,
+      "The separate Meterline estimate assumes a flat 20% discount on all remaining optimized spend.",
+    ],
+  };
 }
