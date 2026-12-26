@@ -7,6 +7,8 @@ import {
   type FormEvent,
 } from "react";
 
+import { ShareReport } from "@/components/results/share-report";
+
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
@@ -29,7 +31,7 @@ import {
   type ValidatedWorkload,
 } from "@/lib/validation/workload";
 
-import ReportSummary from "@/components/results/report-summary";
+import { ResultsDashboard } from "@/components/results/results-dashboard";
 
 import { Textarea } from "@/components/ui/textarea";
 
@@ -878,7 +880,20 @@ function WorkloadFormContent() {
           No account required.
         </p>
 
-        {report && <ReportSummary report={report} />}
+        {report && (
+  <div className="space-y-8">
+    <ResultsDashboard report={report} />
+
+    <ShareReport
+      key={JSON.stringify(report.lines.map(
+        ({ workload }) => workload,
+      ))}
+      workloads={report.lines.map(
+        ({ workload }) => workload,
+      )}
+    />
+  </div>
+)}
       </fieldset>
     </form>
   );
