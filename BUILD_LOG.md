@@ -123,3 +123,41 @@
 
 **Tomorrow:** Complete the planned Day 4 and Day 5 implementation tasks.
 
+## Day 5 — 2026-12-26
+
+**Hours worked:** 8
+
+**Shipped today:**
+- Finalized routing estimates and committed-capacity discount calculations.
+- Implemented the results dashboard, model comparison table and savings contribution chart.
+- Added conditional conversion CTAs based on estimated monthly savings.
+- Implemented persistent reports in Supabase with unique public URLs.
+- Added dynamic Open Graph images and Twitter/X metadata.
+- Implemented lead capture with email, optional company, role and spending band.
+- Added database-backed IP rate limiting for lead submissions and report creation.
+- Integrated Brevo for transactional report emails.
+- Deployed TokenPilot to Vercel.
+- Verified production AI intake, report sharing and transactional email delivery.
+- Achieved a Lighthouse performance score of 95 in incognito mode.
+- Recorded accessibility, best practices and SEO scores of 100 in the initial audit.
+
+**Learned:**
+- How to generate dynamic social preview images using Next.js ImageResponse.
+- How to store public report snapshots while keeping customer information private.
+- How database-backed rate limiting works across serverless instances.
+- How to integrate transactional email services without exposing API credentials.
+- How to configure production environment variables and deploy a full-stack Next.js application.
+
+**Stuck on:**
+- Resolved an Open Graph image rendering error caused by missing flex display properties.
+- Fixed a nested HTML form hydration error in the lead capture workflow.
+- Resolved a JSX linting error in the conversion CTA.
+- Investigated a temporary Supabase rate-limit request failure.
+- Corrected production environment configuration that caused social metadata to reference localhost.
+
+**Tomorrow:**
+- Complete all mandatory engineering and entrepreneurial documentation.
+- Conduct and document three genuine customer conversations.
+- Capture application screenshots and record the demo video.
+- Verify pricing sources, model quality evidence, automated tests and CI.
+- Perform the final submission checklist and submit the assignment.
