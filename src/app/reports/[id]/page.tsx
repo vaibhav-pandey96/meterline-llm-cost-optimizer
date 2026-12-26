@@ -56,7 +56,10 @@ async function PublicReportContent({
 
       <ResultsDashboard report={report} />
 
-      <ShareReport publicPath={`/reports/${id}`} />
+      <ShareReport
+  publicPath={`/reports/${id}`}
+  monthlySavings={report.totals.monthlySavings}
+/>
     </main>
   );
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { workloadsSchema } from "@/lib/validation/workload";
+import { checkWriteRateLimit } from "@/lib/rate-limit";
 
 import {
   preparePublicReport,
@@ -78,6 +79,36 @@ export async function POST(request: Request) {
       { status: 400 },
     );
   }
+
+  try {
+  const allowed = await checkWriteRateLimit(
+    request,
+    "reports",
+  );
+
+  if (!allowed) {
+    return NextResponse.json(
+      {
+        error:
+          "Too many report requests. Please try again in a minute.",
+      },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": "60",
+        },
+      },
+    );
+  }
+} catch {
+  return NextResponse.json(
+    {
+      error:
+        "Report creation is temporarily unavailable.",
+    },
+    { status: 503 },
+  );
+}
 
   let report;
 

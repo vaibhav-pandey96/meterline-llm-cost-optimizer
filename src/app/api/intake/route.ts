@@ -9,9 +9,6 @@ import { extractWorkloads } from "@/lib/ai/intake";
 
 import { getClientIpHash } from "@/lib/ai/security";
 
-import OpenAI from "openai";
-import { ZodError } from "zod";
-
 const MAX_BODY_BYTES = 24 * 1024;
 
 async function readRequestBody(
@@ -75,35 +72,21 @@ export async function POST(request: Request) {
   let body: unknown;
 
   try {
-    body = await readRequestBody(request);
-  }  catch (error) {
-  if (error instanceof OpenAI.APIError) {
-    console.error("Groq API error:", {
-      status: error.status,
-      code: error.code,
-      type: error.type,
-    });
-  } else if (error instanceof ZodError) {
-    console.error(
-      "AI validation failed:",
-      error.issues.map((issue) => ({
-        path: issue.path,
-        code: issue.code,
-      })),
-    );
-  } else {
-    console.error(
-      "AI workload extraction failed:",
-      error instanceof Error ? error.name : "Unknown error",
-    );
-  }
+  body = await readRequestBody(request);
+} catch (error) {
+  const isTooLarge =
+    error instanceof Error &&
+    error.message === "BODY_TOO_LARGE";
 
   return NextResponse.json(
     {
-      error:
-        "AI could not extract your workloads. Please try again or use the manual form.",
+      error: isTooLarge
+        ? "Request body is too large."
+        : "Invalid JSON request body.",
     },
-    { status: 502 },
+    {
+      status: isTooLarge ? 413 : 400,
+    },
   );
 }
 

@@ -480,431 +480,435 @@ function WorkloadFormContent() {
   }
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      noValidate
-      className="space-y-6"
-    >
-      <Card className="space-y-4 p-5 sm:p-6">
-        <div className="space-y-1">
-          <h2 className="text-lg font-semibold">
-            Describe your workload
-          </h2>
-
-          <p className="text-sm text-muted-foreground">
-            Describe your LLM usage in plain English, or enter
-            your workload details manually below.
-          </p>
-        </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="workload-description">
-            Workload description
-          </Label>
-
-          <Textarea
-            id="workload-description"
-            value={description}
-            maxLength={MAX_DESCRIPTION_LENGTH}
-            disabled={isExtracting}
-            onChange={(event) => {
-              setDescription(event.target.value);
-              setIntakeError("");
-              setIntakeMessage("");
-            }}
-            className="min-h-32 resize-y"
-            placeholder="We run a customer support chatbot with 40,000 monthly requests, a long system prompt, and a nightly ticket classification job..."
-            aria-describedby="description-help"
-          />
-
-          <div
-            id="description-help"
-            className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"
-          >
-            <span>
-              Do not include API keys or confidential data.
-            </span>
-
-            <span>
-              {description.length}/{MAX_DESCRIPTION_LENGTH}
-            </span>
-          </div>
-        </div>
-
-        <Button
-          type="button"
-          className="w-full sm:w-auto"
-          onClick={handleAIExtraction}
-          disabled={
-            isExtracting ||
-            description.trim().length < 10
-          }
-        >
-          {isExtracting
-            ? "Extracting workloads..."
-            : "Extract workloads with AI"}
-        </Button>
-
-        {intakeError && (
-          <div
-            role="alert"
-            className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"
-          >
-            {intakeError}
-          </div>
-        )}
-
-        {intakeMessage && (
-          <div
-            role="status"
-            className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700"
-          >
-            {intakeMessage}
-          </div>
-        )}
-      </Card>
-
-      <fieldset
-        disabled={isExtracting}
-        className="min-w-0 space-y-6"
+    <div className="space-y-6">
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="space-y-6"
       >
-        <legend className="sr-only">
-          Manual workload details
-        </legend>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-xl font-semibold">
-              Your workloads
+        <Card className="space-y-4 p-5 sm:p-6">
+          <div className="space-y-1">
+            <h2 className="text-lg font-semibold">
+              Describe your workload
             </h2>
 
             <p className="text-sm text-muted-foreground">
-              Add your current LLM usage details.
+              Describe your LLM usage in plain English, or enter
+              your workload details manually below.
             </p>
+          </div>
+
+          <div className="space-y-2">
+            <Label htmlFor="workload-description">
+              Workload description
+            </Label>
+
+            <Textarea
+              id="workload-description"
+              value={description}
+              maxLength={MAX_DESCRIPTION_LENGTH}
+              disabled={isExtracting}
+              onChange={(event) => {
+                setDescription(event.target.value);
+                setIntakeError("");
+                setIntakeMessage("");
+              }}
+              className="min-h-32 resize-y"
+              placeholder="We run a customer support chatbot with 40,000 monthly requests, a long system prompt, and a nightly ticket classification job..."
+              aria-describedby="description-help"
+            />
+
+            <div
+              id="description-help"
+              className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"
+            >
+              <span>
+                Do not include API keys or confidential data.
+              </span>
+
+              <span>
+                {description.length}/{MAX_DESCRIPTION_LENGTH}
+              </span>
+            </div>
           </div>
 
           <Button
             type="button"
-            variant="outline"
-            onClick={addWorkload}
-            disabled={workloads.length >= 10}
+            className="w-full sm:w-auto"
+            onClick={handleAIExtraction}
+            disabled={
+              isExtracting ||
+              description.trim().length < 10
+            }
           >
-            + Add workload
+            {isExtracting
+              ? "Extracting workloads..."
+              : "Extract workloads with AI"}
           </Button>
-        </div>
 
-        {workloads.map((workload, index) => {
-          const models = MODEL_CATALOGUE.filter(
-            (model) =>
-              model.active &&
-              model.provider === workload.provider,
-          );
-
-          return (
-            <Card
-              key={workload.id}
-              className="space-y-6 p-5 sm:p-6"
+          {intakeError && (
+            <div
+              role="alert"
+              className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700"
             >
-              <div className="flex items-center justify-between">
-                <h3 className="font-semibold">
-                  Workload {index + 1}
-                </h3>
+              {intakeError}
+            </div>
+          )}
 
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={workloads.length === 1}
-                  onClick={() => removeWorkload(workload.id)}
-                >
-                  Remove
-                </Button>
-              </div>
+          {intakeMessage && (
+            <div
+              role="status"
+              className="rounded-md border border-green-200 bg-green-50 p-3 text-sm text-green-700"
+            >
+              {intakeMessage}
+            </div>
+          )}
+        </Card>
 
-              <div className="space-y-2">
-                <Label htmlFor={`${workload.id}-name`}>
-                  {fieldLabel(workload, "name", "Workload name")}
-                </Label>
-                <Input
-                  id={`${workload.id}-name`}
-                  value={workload.name}
-                  maxLength={100}
-                  placeholder="e.g. Customer support chatbot"
-                  onChange={(event) =>
-                    updateWorkload(workload.id, {
-                      name: event.target.value,
-                    })
-                  }
-                />
-              </div>
+        <fieldset
+          disabled={isExtracting}
+          className="min-w-0 space-y-6"
+        >
+          <legend className="sr-only">
+            Manual workload details
+          </legend>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-semibold">
+                Your workloads
+              </h2>
 
-              <div className="grid gap-5 sm:grid-cols-2">
+              <p className="text-sm text-muted-foreground">
+                Add your current LLM usage details.
+              </p>
+            </div>
 
-                {/* Provider */}
-                <div className="space-y-2">
-                  <Label htmlFor={`${workload.id}-provider`}>
-                    Current provider
-                  </Label>
-
-                  <select
-                    id={`${workload.id}-provider`}
-                    className={selectClassName}
-                    value={workload.provider}
-                    onChange={(event) =>
-                      updateWorkload(workload.id, {
-                        provider: event.target.value as Provider,
-                        modelId: "",
-                      })
-                    }
-                  >
-                    {PROVIDERS.map((provider) => (
-                      <option
-                        key={provider.value}
-                        value={provider.value}
-                      >
-                        {provider.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Current model */}
-                <div className="space-y-2">
-                  <Label htmlFor={`${workload.id}-model`}>
-                    Current model
-                  </Label>
-
-                  <select
-                    id={`${workload.id}-model`}
-                    className={selectClassName}
-                    value={workload.modelId}
-                    onChange={(event) =>
-                      updateWorkload(workload.id, {
-                        modelId: event.target.value,
-                      })
-                    }
-                  >
-                    <option value="">Select a model</option>
-
-                    {models.map((model) => (
-                      <option key={model.id} value={model.id}>
-                        {model.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Task type */}
-                <div className="space-y-2">
-                  <Label htmlFor={`${workload.id}-task`}>
-                    Task type
-                  </Label>
-
-                  <select
-                    id={`${workload.id}-task`}
-                    className={selectClassName}
-                    value={workload.taskType}
-                    onChange={(event) =>
-                      updateWorkload(workload.id, {
-                        taskType:
-                          event.target.value as WorkloadDraft["taskType"],
-                      })
-                    }
-                  >
-                    {TASK_TYPES.map((task) => (
-                      <option
-                        key={task.value}
-                        value={task.value}
-                      >
-                        {task.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Quality requirement */}
-                <div className="space-y-2">
-                  <Label htmlFor={`${workload.id}-quality`}>
-                    Quality requirement
-                  </Label>
-
-                  <select
-                    id={`${workload.id}-quality`}
-                    className={selectClassName}
-                    value={workload.qualityRequirement}
-                    onChange={(event) =>
-                      updateWorkload(workload.id, {
-                        qualityRequirement:
-                          event.target.value as WorkloadDraft["qualityRequirement"],
-                      })
-                    }
-                  >
-                    {QUALITY_REQUIREMENTS.map((quality) => (
-                      <option
-                        key={quality.value}
-                        value={quality.value}
-                      >
-                        {quality.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Usage fields */}
-              <div className="grid gap-5 sm:grid-cols-3">
-                {[
-                  {
-                    key: "monthlyRequests",
-                    label: "Monthly requests",
-                    placeholder: "40000",
-                    min: 1,
-                  },
-                  {
-                    key: "avgInputTokens",
-                    label: "Average input tokens",
-                    placeholder: "2000",
-                    min: 1,
-                  },
-                  {
-                    key: "avgOutputTokens",
-                    label: "Average output tokens",
-                    placeholder: "300",
-                    min: 0,
-                  },
-                ].map((field) => {
-                  const key = field.key as
-                    | "monthlyRequests"
-                    | "avgInputTokens"
-                    | "avgOutputTokens";
-
-                  return (
-                    <div key={key} className="space-y-2">
-                      <Label htmlFor={`${workload.id}-${key}`}>
-                        {fieldLabel(workload, key, field.label)}
-                      </Label>
-
-                      <Input
-                        id={`${workload.id}-${key}`}
-                        type="number"
-                        min={field.min}
-                        step={1}
-                        value={workload[key]}
-                        placeholder={field.placeholder}
-                        onChange={(event) =>
-                          updateWorkload(workload.id, {
-                            [key]: event.target.value,
-                          })
-                        }
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Caching and batching */}
-              <div className="grid gap-5 border-t pt-5 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor={`${workload.id}-cache`}>
-                    Repeated input prefix (%)
-                  </Label>
-
-                  <Input
-                    id={`${workload.id}-cache`}
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={workload.repeatedInputShare}
-                    onChange={(event) =>
-                      updateWorkload(workload.id, {
-                        repeatedInputShare: event.target.value,
-                      })
-                    }
-                  />
-
-                  <p className="text-xs text-muted-foreground">
-                    The percentage of input tokens shared across
-                    requests, such as system prompts.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor={`${workload.id}-batch`}>
-                    Batch-eligible requests (%)
-                  </Label>
-
-                  <Input
-                    id={`${workload.id}-batch`}
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={workload.batchEligibleShare}
-                    onChange={(event) =>
-                      updateWorkload(workload.id, {
-                        batchEligibleShare: event.target.value,
-                      })
-                    }
-                  />
-
-                  <p className="text-xs text-muted-foreground">
-                    The percentage of requests that can wait
-                    up to 24 hours.
-                  </p>
-                </div>
-              </div>
-            </Card>
-          );
-        })}
-
-        {errors.length > 0 && (
-          <div
-            role="alert"
-            className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
-          >
-            <p className="font-semibold">
-              Please correct the following:
-            </p>
-
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              {errors.map((error, index) => (
-                <li key={index}>{error}</li>
-              ))}
-            </ul>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={addWorkload}
+              disabled={workloads.length >= 10}
+            >
+              + Add workload
+            </Button>
           </div>
-        )}
 
-        <Button type="submit" size="lg" className="w-full">
-          Calculate my savings
-        </Button>
+          {workloads.map((workload, index) => {
+            const models = MODEL_CATALOGUE.filter(
+              (model) =>
+                model.active &&
+                model.provider === workload.provider,
+            );
 
-        <p className="text-center text-xs text-muted-foreground">
-          No account required.
-        </p>
+            return (
+              <Card
+                key={workload.id}
+                className="space-y-6 p-5 sm:p-6"
+              >
+                <div className="flex items-center justify-between">
+                  <h3 className="font-semibold">
+                    Workload {index + 1}
+                  </h3>
 
-        {report && (
-  <div className="space-y-8">
-    <ResultsDashboard report={report} />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={workloads.length === 1}
+                    onClick={() => removeWorkload(workload.id)}
+                  >
+                    Remove
+                  </Button>
+                </div>
 
-    <ShareReport
-      key={JSON.stringify(report.lines.map(
-        ({ workload }) => workload,
-      ))}
-      workloads={report.lines.map(
-        ({ workload }) => workload,
+                <div className="space-y-2">
+                  <Label htmlFor={`${workload.id}-name`}>
+                    {fieldLabel(workload, "name", "Workload name")}
+                  </Label>
+                  <Input
+                    id={`${workload.id}-name`}
+                    value={workload.name}
+                    maxLength={100}
+                    placeholder="e.g. Customer support chatbot"
+                    onChange={(event) =>
+                      updateWorkload(workload.id, {
+                        name: event.target.value,
+                      })
+                    }
+                  />
+                </div>
+
+                <div className="grid gap-5 sm:grid-cols-2">
+
+                  {/* Provider */}
+                  <div className="space-y-2">
+                    <Label htmlFor={`${workload.id}-provider`}>
+                      Current provider
+                    </Label>
+
+                    <select
+                      id={`${workload.id}-provider`}
+                      className={selectClassName}
+                      value={workload.provider}
+                      onChange={(event) =>
+                        updateWorkload(workload.id, {
+                          provider: event.target.value as Provider,
+                          modelId: "",
+                        })
+                      }
+                    >
+                      {PROVIDERS.map((provider) => (
+                        <option
+                          key={provider.value}
+                          value={provider.value}
+                        >
+                          {provider.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Current model */}
+                  <div className="space-y-2">
+                    <Label htmlFor={`${workload.id}-model`}>
+                      Current model
+                    </Label>
+
+                    <select
+                      id={`${workload.id}-model`}
+                      className={selectClassName}
+                      value={workload.modelId}
+                      onChange={(event) =>
+                        updateWorkload(workload.id, {
+                          modelId: event.target.value,
+                        })
+                      }
+                    >
+                      <option value="">Select a model</option>
+
+                      {models.map((model) => (
+                        <option key={model.id} value={model.id}>
+                          {model.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Task type */}
+                  <div className="space-y-2">
+                    <Label htmlFor={`${workload.id}-task`}>
+                      Task type
+                    </Label>
+
+                    <select
+                      id={`${workload.id}-task`}
+                      className={selectClassName}
+                      value={workload.taskType}
+                      onChange={(event) =>
+                        updateWorkload(workload.id, {
+                          taskType:
+                            event.target.value as WorkloadDraft["taskType"],
+                        })
+                      }
+                    >
+                      {TASK_TYPES.map((task) => (
+                        <option
+                          key={task.value}
+                          value={task.value}
+                        >
+                          {task.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {/* Quality requirement */}
+                  <div className="space-y-2">
+                    <Label htmlFor={`${workload.id}-quality`}>
+                      Quality requirement
+                    </Label>
+
+                    <select
+                      id={`${workload.id}-quality`}
+                      className={selectClassName}
+                      value={workload.qualityRequirement}
+                      onChange={(event) =>
+                        updateWorkload(workload.id, {
+                          qualityRequirement:
+                            event.target.value as WorkloadDraft["qualityRequirement"],
+                        })
+                      }
+                    >
+                      {QUALITY_REQUIREMENTS.map((quality) => (
+                        <option
+                          key={quality.value}
+                          value={quality.value}
+                        >
+                          {quality.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Usage fields */}
+                <div className="grid gap-5 sm:grid-cols-3">
+                  {[
+                    {
+                      key: "monthlyRequests",
+                      label: "Monthly requests",
+                      placeholder: "40000",
+                      min: 1,
+                    },
+                    {
+                      key: "avgInputTokens",
+                      label: "Average input tokens",
+                      placeholder: "2000",
+                      min: 1,
+                    },
+                    {
+                      key: "avgOutputTokens",
+                      label: "Average output tokens",
+                      placeholder: "300",
+                      min: 0,
+                    },
+                  ].map((field) => {
+                    const key = field.key as
+                      | "monthlyRequests"
+                      | "avgInputTokens"
+                      | "avgOutputTokens";
+
+                    return (
+                      <div key={key} className="space-y-2">
+                        <Label htmlFor={`${workload.id}-${key}`}>
+                          {fieldLabel(workload, key, field.label)}
+                        </Label>
+
+                        <Input
+                          id={`${workload.id}-${key}`}
+                          type="number"
+                          min={field.min}
+                          step={1}
+                          value={workload[key]}
+                          placeholder={field.placeholder}
+                          onChange={(event) =>
+                            updateWorkload(workload.id, {
+                              [key]: event.target.value,
+                            })
+                          }
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Caching and batching */}
+                <div className="grid gap-5 border-t pt-5 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor={`${workload.id}-cache`}>
+                      Repeated input prefix (%)
+                    </Label>
+
+                    <Input
+                      id={`${workload.id}-cache`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={workload.repeatedInputShare}
+                      onChange={(event) =>
+                        updateWorkload(workload.id, {
+                          repeatedInputShare: event.target.value,
+                        })
+                      }
+                    />
+
+                    <p className="text-xs text-muted-foreground">
+                      The percentage of input tokens shared across
+                      requests, such as system prompts.
+                    </p>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label htmlFor={`${workload.id}-batch`}>
+                      Batch-eligible requests (%)
+                    </Label>
+
+                    <Input
+                      id={`${workload.id}-batch`}
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={workload.batchEligibleShare}
+                      onChange={(event) =>
+                        updateWorkload(workload.id, {
+                          batchEligibleShare: event.target.value,
+                        })
+                      }
+                    />
+
+                    <p className="text-xs text-muted-foreground">
+                      The percentage of requests that can wait
+                      up to 24 hours.
+                    </p>
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+
+          {errors.length > 0 && (
+            <div
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+            >
+              <p className="font-semibold">
+                Please correct the following:
+              </p>
+
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {errors.map((error, index) => (
+                  <li key={index}>{error}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <Button type="submit" size="lg" className="w-full">
+            Calculate my savings
+          </Button>
+
+          <p className="text-center text-xs text-muted-foreground">
+            No account required.
+          </p>
+
+        </fieldset>
+      </form>
+
+      {report && (
+        <div className="space-y-8">
+          <ResultsDashboard report={report} />
+
+          <ShareReport
+            key={JSON.stringify(
+              report.lines.map(({ workload }) => workload),
+            )}
+            workloads={report.lines.map(
+              ({ workload }) => workload,
+            )}
+            monthlySavings={report.totals.monthlySavings}
+          />
+        </div>
       )}
-    />
-  </div>
-)}
-      </fieldset>
-    </form>
+    </div>
   );
+}
 
-  function fieldLabel(
-    workload: WorkloadDraft,
-    field: InferredField,
-    label: string,
-  ): string {
-    return workload.inferredFields?.includes(field)
-      ? `${label} (AI inferred)`
-      : label;
-  }
+function fieldLabel(
+  workload: WorkloadDraft,
+  field: InferredField,
+  label: string,
+): string {
+  return workload.inferredFields?.includes(field)
+    ? `${label} (AI inferred)`
+    : label;
 }
